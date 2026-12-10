@@ -4,7 +4,8 @@ Journal privado de trading de futuros para un grupo de 5–10 traders. Multiusua
 todo; cada uno edita lo suyo; los admins editan todo. UI en español rioplatense (voseo).
 
 Documento de diseño completo: `docs/ARQUITECTURA.md` (esquema, reglas de cálculo, decisiones,
-pendientes). Leelo antes de tocar el esquema o los cálculos.
+pendientes). Leelo antes de tocar el esquema o los cálculos. Los requerimientos originales del
+grupo están en `docs/REQUERIMIENTOS.md`; si difieren, manda ARQUITECTURA.md.
 
 @AGENTS.md
 

@@ -2,6 +2,7 @@
 
 Journal privado de trading de futuros del grupo. Next.js 16 + Supabase, publicado en Netlify.
 
+- Requerimientos originales: [`docs/REQUERIMIENTOS.md`](docs/REQUERIMIENTOS.md)
 - Diseño, esquema y decisiones: [`docs/ARQUITECTURA.md`](docs/ARQUITECTURA.md)
 - Reglas para trabajar en el código (también las lee Claude Code): [`CLAUDE.md`](CLAUDE.md)
 
