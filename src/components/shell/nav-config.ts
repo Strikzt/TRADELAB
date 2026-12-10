@@ -27,7 +27,7 @@ export const NAV: NavGroup[] = [
     label: "Trading",
     items: [
       { label: "Inicio", href: "/", icon: House },
-      { label: "Journal", href: "/journal", icon: BookOpenText, phase: 2 },
+      { label: "Journal", href: "/journal", icon: BookOpenText },
       { label: "Calendario", href: "/calendario", icon: CalendarDays, phase: 4 },
     ],
   },

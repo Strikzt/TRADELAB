@@ -2,7 +2,7 @@ import type { z } from "zod";
 
 /** Resultado uniforme de las Server Actions. */
 export type ActionResult =
-  | { ok: true; message?: string }
+  | { ok: true; message?: string; /** Id del registro creado o editado, si aplica. */ id?: string }
   | {
       ok: false;
       error: string;

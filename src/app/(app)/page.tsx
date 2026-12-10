@@ -28,13 +28,13 @@ const PHASES = [
   { n: 8, name: "Analista IA", detail: "Preguntas sobre los datos reales y reportes" },
   { n: 9, name: "Publicación", detail: "Revisión de seguridad y pruebas completas" },
 ];
-const CURRENT_PHASE = 1;
+const CURRENT_PHASE = 2;
 
 async function Home() {
   const me = await requireMember();
   const supabase = await createClient();
 
-  const [{ data: members }, { data: accounts }, pending] = await Promise.all([
+  const [{ data: members }, { data: accounts }, pending, myTrades] = await Promise.all([
     supabase
       .from("profiles")
       .select("id, full_name, username, avatar_path, role")
@@ -44,6 +44,7 @@ async function Home() {
     me.role === "admin"
       ? supabase.from("profiles").select("id", { count: "exact", head: true }).eq("status", "pending")
       : Promise.resolve({ count: 0 }),
+    supabase.from("trades").select("id", { count: "exact", head: true }).eq("user_id", me.id),
   ]);
 
   const accountsByOwner = new Map<string, number>();
@@ -66,6 +67,12 @@ async function Home() {
       detail: "Cada operación va a quedar asociada a una cuenta, con su capital y su broker.",
       href: "/configuracion/cuentas",
     },
+    {
+      done: (myTrades.count ?? 0) > 0,
+      title: "Cargá tu primera operación",
+      detail: "Con cada entrada y salida: el P&L, las comisiones y el R se calculan solos.",
+      href: "/journal/nueva",
+    },
     ...(me.role === "admin"
       ? [
           {
@@ -85,7 +92,8 @@ async function Home() {
       <header className="border-b border-line pb-5">
         <h1 className="wdth-wide text-2xl font-[650] tracking-[-0.015em]">Hola, {firstName}</h1>
         <p className="mt-1 text-muted">
-          El journal todavía no tiene operaciones: el registro llega en la Fase 2. Mientras tanto, dejá tu espacio listo.
+          El journal ya está abierto: cargá tus operaciones con cada ejecución y el resultado se calcula solo. El dashboard
+          con métricas llega en la Fase 4.
         </p>
       </header>
 

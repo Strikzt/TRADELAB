@@ -2,7 +2,7 @@
 
 import Link from "next/link";
 import { usePathname } from "next/navigation";
-import { useEffect, useRef, type ReactNode } from "react";
+import { Suspense, useEffect, useRef, type ReactNode, type RefObject } from "react";
 import { Menu, X } from "lucide-react";
 import { Logo } from "@/components/brand/logo";
 import { cn } from "@/lib/cn";
@@ -12,7 +12,37 @@ function isActive(pathname: string, href: string) {
   return href === "/" ? pathname === "/" : pathname === href || pathname.startsWith(`${href}/`);
 }
 
-function NavLink({ item, pathname, trailing }: { item: NavItem; pathname: string; trailing?: ReactNode }) {
+/**
+ * Marca el link activo. Es la única parte de la navegación que lee la URL:
+ * va dentro de <Suspense> para que el resto entre en el shell estático
+ * (Cache Components). El link se estiliza con `has-data-active:`.
+ */
+function ActiveFlag({ href }: { href: string }) {
+  const pathname = usePathname();
+  if (!isActive(pathname, href)) return null;
+  return (
+    <span
+      data-active=""
+      hidden
+      ref={(el) => {
+        const link = el?.closest("a");
+        link?.setAttribute("aria-current", "page");
+        return () => link?.removeAttribute("aria-current");
+      }}
+    />
+  );
+}
+
+/** Cierra el panel móvil al navegar. */
+function CloseOnNavigate({ drawer }: { drawer: RefObject<HTMLDialogElement | null> }) {
+  const pathname = usePathname();
+  useEffect(() => {
+    drawer.current?.close();
+  }, [pathname, drawer]);
+  return null;
+}
+
+function NavLink({ item, trailing }: { item: NavItem; trailing?: ReactNode }) {
   const Icon = item.icon;
   const base = "group flex h-8 items-center gap-2.5 rounded-md px-2.5 text-base";
 
@@ -30,25 +60,29 @@ function NavLink({ item, pathname, trailing }: { item: NavItem; pathname: string
     );
   }
 
-  const active = isActive(pathname, item.href);
   return (
     <Link
       href={item.href}
-      aria-current={active ? "page" : undefined}
       className={cn(
         base,
-        "transition-colors",
-        active ? "bg-raised text-chalk" : "text-muted hover:bg-hover hover:text-chalk",
+        "text-muted transition-colors hover:bg-hover hover:text-chalk",
+        "has-data-active:bg-raised has-data-active:text-chalk",
       )}
     >
-      <Icon className={cn("size-4 shrink-0", active ? "text-chalk" : "text-faint group-hover:text-muted")} aria-hidden="true" />
+      <Icon
+        className="size-4 shrink-0 text-faint group-hover:text-muted group-has-data-active:text-chalk"
+        aria-hidden="true"
+      />
       <span className="flex-1 truncate">{item.label}</span>
       {trailing}
+      <Suspense fallback={null}>
+        <ActiveFlag href={item.href} />
+      </Suspense>
     </Link>
   );
 }
 
-function NavContent({ pathname, user, settingsBadge }: { pathname: string; user: ReactNode; settingsBadge: ReactNode }) {
+function NavContent({ user, settingsBadge }: { user: ReactNode; settingsBadge: ReactNode }) {
   return (
     <div className="flex h-full flex-col">
       <nav aria-label="Principal" className="flex flex-1 flex-col gap-5 overflow-y-auto px-3 pt-2">
@@ -56,13 +90,13 @@ function NavContent({ pathname, user, settingsBadge }: { pathname: string; user:
           <div key={group.label} className="flex flex-col gap-0.5">
             <p className="px-2.5 pb-1 text-xs text-faint">{group.label}</p>
             {group.items.map((item) => (
-              <NavLink key={item.href} item={item} pathname={pathname} />
+              <NavLink key={item.href} item={item} />
             ))}
           </div>
         ))}
       </nav>
       <div className="flex flex-col gap-2 border-t border-line px-3 py-3">
-        <NavLink item={SETTINGS_ITEM} pathname={pathname} trailing={settingsBadge} />
+        <NavLink item={SETTINGS_ITEM} trailing={settingsBadge} />
         {user}
       </div>
     </div>
@@ -74,23 +108,21 @@ function NavContent({ pathname, user, settingsBadge }: { pathname: string; user:
  * móvil y tablet.
  */
 export function Sidebar({ user, settingsBadge }: { user: ReactNode; settingsBadge: ReactNode }) {
-  const pathname = usePathname();
   const drawer = useRef<HTMLDialogElement>(null);
-
-  // Cerrar el panel móvil al navegar
-  useEffect(() => {
-    drawer.current?.close();
-  }, [pathname]);
 
   return (
     <>
+      <Suspense fallback={null}>
+        <CloseOnNavigate drawer={drawer} />
+      </Suspense>
+
       <aside className="sticky top-0 hidden h-dvh w-60 shrink-0 flex-col lg:flex">
         <div className="flex h-14 items-center px-5">
           <Link href="/" className="rounded-sm">
             <Logo />
           </Link>
         </div>
-        <NavContent pathname={pathname} user={user} settingsBadge={settingsBadge} />
+        <NavContent user={user} settingsBadge={settingsBadge} />
       </aside>
 
       <div className="sticky top-0 z-30 flex h-12 items-center justify-between border-b border-line bg-canvas/90 px-4 backdrop-blur lg:hidden">
@@ -124,7 +156,7 @@ export function Sidebar({ user, settingsBadge }: { user: ReactNode; settingsBadg
           </button>
         </div>
         <div className="h-[calc(100dvh-3rem)]">
-          <NavContent pathname={pathname} user={user} settingsBadge={settingsBadge} />
+          <NavContent user={user} settingsBadge={settingsBadge} />
         </div>
       </dialog>
     </>

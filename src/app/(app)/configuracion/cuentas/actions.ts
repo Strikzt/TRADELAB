@@ -57,6 +57,66 @@ export async function saveAccount(_prev: ActionResult | null, formData: FormData
   return ok(id ? "Cuenta actualizada." : "Cuenta creada.");
 }
 
+const commissionsSchema = z.object({
+  accountId: z.uuid(),
+  /** instrument_id → comisión por lado y por contrato; vacío = usar la del instrumento. */
+  rates: z.record(
+    z.uuid(),
+    z
+      .string()
+      .transform((s) => s.replace(/\s/g, "").replace(/,/g, "."))
+      .refine((s) => s === "" || /^\d{1,8}(\.\d{1,4})?$/.test(s), { error: "Hasta 4 decimales, sin negativos." }),
+  ),
+  /** Volver a aplicar la tarifa a los fills con comisión automática ya cargados. */
+  reapply: z.boolean(),
+});
+
+/**
+ * Comisiones propias de una cuenta. Por defecto solo valen para fills nuevos
+ * (D14); con `reapply` también se recalculan los fills automáticos existentes.
+ */
+export async function saveAccountCommissions(input: z.input<typeof commissionsSchema>): Promise<ActionResult> {
+  await requireMember();
+  const parsed = commissionsSchema.safeParse(input);
+  if (!parsed.success) {
+    const fieldErrors: Record<string, string[]> = {};
+    for (const issue of parsed.error.issues) (fieldErrors[String(issue.path.at(-1))] ??= []).push(issue.message);
+    return fail("Revisá las comisiones marcadas.", fieldErrors);
+  }
+  const { accountId, rates, reapply } = parsed.data;
+  const supabase = await createClient();
+
+  const upserts = Object.entries(rates)
+    .filter(([, v]) => v !== "")
+    .map(([instrument_id, commission_per_side]) => ({ account_id: accountId, instrument_id, commission_per_side }));
+  const cleared = Object.entries(rates)
+    .filter(([, v]) => v === "")
+    .map(([id]) => id);
+
+  if (upserts.length) {
+    const { error } = await supabase.from("account_commissions").upsert(upserts).select("account_id");
+    if (error) return fromDbError(error, "No se pudieron guardar las comisiones.");
+  }
+  if (cleared.length) {
+    const { error } = await supabase
+      .from("account_commissions")
+      .delete()
+      .eq("account_id", accountId)
+      .in("instrument_id", cleared);
+    if (error) return fromDbError(error, "No se pudieron guardar las comisiones.");
+  }
+
+  let message = "Comisiones guardadas. Se aplican a los fills nuevos.";
+  if (reapply) {
+    const { data, error } = await supabase.rpc("reapply_commissions", { p_account_id: accountId });
+    if (error) return fromDbError(error, "Se guardaron las comisiones, pero no se pudieron reaplicar.");
+    message = `Comisiones guardadas y reaplicadas a ${data} ${data === 1 ? "fill" : "fills"}.`;
+  }
+
+  revalidatePath("/", "layout");
+  return ok(message);
+}
+
 export async function setAccountActive({ id, active }: { id: string; active: boolean }): Promise<ActionResult> {
   await requireMember();
   const supabase = await createClient();

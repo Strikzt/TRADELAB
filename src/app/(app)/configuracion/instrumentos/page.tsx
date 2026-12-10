@@ -5,6 +5,9 @@ import { createClient } from "@/lib/supabase/server";
 import { Badge, PageSkeleton, Panel, PanelHeader } from "@/components/ui/misc";
 import { formatMoney, formatSpec } from "@/lib/format";
 import { formatTimeIn, todayIn, zonedToUtc } from "@/lib/time";
+import Decimal from "decimal.js";
+import { Pencil } from "lucide-react";
+import { InstrumentDialog } from "@/components/settings/instrument-form";
 
 export const metadata: Metadata = { title: "Instrumentos" };
 
@@ -25,7 +28,20 @@ async function Instruments() {
   ]);
 
   if (error) return <p className="text-loss">No se pudieron cargar los instrumentos. Recargá la página.</p>;
-  const noCommission = (instruments ?? []).filter((i) => Number(i.default_commission_per_side) === 0).length;
+  const isAdmin = me.role === "admin";
+  const noCommission = (instruments ?? []).filter((i) => new Decimal(i.default_commission_per_side).isZero()).length;
+
+  // Cuántas operaciones usa cada instrumento (para avisar antes de cambiar tick o multiplicador)
+  const tradeCounts = new Map<string, number>();
+  if (isAdmin) {
+    const counts = await Promise.all(
+      (instruments ?? []).map((i) =>
+        supabase.from("trades").select("id", { count: "exact", head: true }).eq("instrument_id", i.id),
+      ),
+    );
+    (instruments ?? []).forEach((i, idx) => tradeCounts.set(i.id, counts[idx]?.count ?? 0));
+  }
+  const plain = (v: string) => new Decimal(v).toString();
 
   return (
     <div className="flex flex-col gap-6">
@@ -33,12 +49,13 @@ async function Instruments() {
         <PanelHeader
           title="Especificaciones de contratos"
           description="P&L bruto = diferencia de precio × multiplicador × contratos. El valor del tick se deriva siempre de tick × multiplicador."
+          actions={isAdmin ? <InstrumentDialog /> : undefined}
         />
         {noCommission > 0 && (
           <p className="border-b border-line bg-caution-soft px-4 py-2.5 text-sm text-caution">
             {noCommission === instruments?.length ? "Ningún instrumento tiene" : `${noCommission} instrumentos no tienen`}{" "}
-            comisión configurada: el P&amp;L neto va a ser igual al bruto hasta que se cargue. La edición de instrumentos y
-            las comisiones por cuenta llegan con el journal (Fase 2).
+            comisión por defecto: el P&amp;L neto va a ser igual al bruto salvo que la cuenta tenga su propia comisión
+            (Configuración → Cuentas → Comisiones).{isAdmin ? "" : " Los admins editan los instrumentos."}
           </p>
         )}
         <div className="overflow-x-auto">
@@ -52,14 +69,16 @@ async function Instruments() {
                 <th scope="col" className="px-4 py-2.5 text-right font-normal">USD por punto</th>
                 <th scope="col" className="px-4 py-2.5 text-right font-normal">USD por tick</th>
                 <th scope="col" className="px-4 py-2.5 text-right font-normal">Comisión por lado</th>
+                {isAdmin && <th scope="col" className="px-4 py-2.5"><span className="sr-only">Editar</span></th>}
               </tr>
             </thead>
             <tbody className="divide-y divide-line">
               {(instruments ?? []).map((i) => (
-                <tr key={i.id} className="hover:bg-hover/60">
+                <tr key={i.id} className={i.is_active ? "hover:bg-hover/60" : "text-muted"}>
                   <td className="px-4 py-2.5">
                     <span className="wdth-wide font-semibold">{i.symbol}</span>
                     {i.is_micro && <Badge tone="outline" className="ml-2">Micro</Badge>}
+                    {!i.is_active && <Badge className="ml-2">Inactivo</Badge>}
                   </td>
                   <td className="px-4 py-2.5 text-muted">{i.name}</td>
                   <td className="px-4 py-2.5 text-muted">{i.exchange}</td>
@@ -67,8 +86,29 @@ async function Instruments() {
                   <td className="px-4 py-2.5 text-right num">{formatMoney(i.point_value)}</td>
                   <td className="px-4 py-2.5 text-right num">{formatMoney(i.tick_value)}</td>
                   <td className="px-4 py-2.5 text-right num text-muted">
-                    {Number(i.default_commission_per_side) === 0 ? "—" : formatMoney(i.default_commission_per_side)}
+                    {new Decimal(i.default_commission_per_side).isZero() ? "—" : formatMoney(i.default_commission_per_side)}
                   </td>
+                  {isAdmin && (
+                    <td className="px-2 py-1.5 text-right">
+                      <InstrumentDialog
+                        triggerLabel={`Editar ${i.symbol}`}
+                        trigger={<Pencil className="size-4" aria-hidden="true" />}
+                        trades={tradeCounts.get(i.id) ?? 0}
+                        initial={{
+                          id: i.id,
+                          symbol: i.symbol,
+                          name: i.name,
+                          exchange: i.exchange,
+                          asset_class: i.asset_class,
+                          tick_size: plain(i.tick_size),
+                          point_value: plain(i.point_value),
+                          default_commission_per_side: plain(i.default_commission_per_side),
+                          is_micro: i.is_micro,
+                          is_active: i.is_active,
+                        }}
+                      />
+                    </td>
+                  )}
                 </tr>
               ))}
             </tbody>

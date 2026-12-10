@@ -21,7 +21,7 @@ Principios:
 - **La base de datos es la fuente de verdad.** RLS decide quién lee y escribe; la app
   solo decide a dónde redirigir. Aunque alguien llamara a la API de Supabase directamente
   con su sesión, no podría tocar datos ajenos.
-- **Los cálculos financieros viven en la base** (Fase 2): los campos de resumen de una
+- **Los cálculos financieros viven en la base**: los campos de resumen de una
   operación se derivan de sus ejecuciones con `numeric` de PostgreSQL (precisión exacta).
   La app tiene un espejo en TypeScript con `decimal.js` para la vista previa del formulario,
   y los dos se prueban contra los mismos casos.
@@ -39,14 +39,18 @@ src/
     (app)/             todo lo que requiere sesión (layout con barra lateral)
       page.tsx         Inicio
       grupo/           Miembros
-      configuracion/   perfil, cuentas, instrumentos, usuarios (admin)
+      journal/         tabla con filtros, nueva, [id] (ficha), [id]/editar + actions.ts
+      configuracion/   perfil, cuentas (+ comisiones), instrumentos (admin edita), usuarios (admin)
     auth/confirm/      destino de los enlaces de email
   components/
     ui/                botones, campos, diálogos de confirmación, paneles
     shell/             barra lateral, pestañas, usuario actual
     settings/          formularios de configuración
+    journal/           formulario de operación, filtros, capturas
     auth/              formularios de acceso
   lib/
+    journal/engine.ts  espejo TS del motor de cálculo (decimal.js)
+    journal/           catálogos, carga de una operación, etiquetas y formatos
     supabase/          clientes (servidor, navegador, admin) y proxy de sesión
     auth/session.ts    getCurrentProfile / requireMember / requireAdmin
     types/database.ts  tipos de las tablas
@@ -55,11 +59,12 @@ src/
   proxy.ts
 supabase/
   migrations/          SQL versionado (fuente de verdad del esquema)
-  setup/fase-1.sql     las migraciones en un solo archivo, para pegar en Supabase
+  setup/fase-N.sql     las migraciones de cada fase en un archivo, para pegar en Supabase
   tests/               shim de Supabase para los tests locales
 tests/
-  db/                  tests de permisos y triggers sobre PostgreSQL 17 real
-  unit/                tests de utilidades
+  fixtures/            casos de cálculo compartidos por el motor SQL y el espejo TS
+  db/                  tests de permisos, triggers y motor sobre PostgreSQL 17 real
+  unit/                tests de utilidades y del espejo TS
 ```
 
 ## 3. Esquema de base de datos
@@ -127,6 +132,21 @@ Reglas de integridad que impone la base (no la app):
 - Un miembro no puede cambiar su rol, su estado ni su email.
 - El mismo archivo CSV no se importa dos veces en la misma cuenta (hash SHA-256).
 - Un fill con ID externo no se carga dos veces en la misma cuenta.
+- Los campos derivados de `trades` (P&L, promedios, R, día de trading, duración…) solo los
+  escribe `recalculate_trade`, disparado por triggers sobre `executions`, `trades` e
+  `instruments`. `authenticated` tiene permiso de columna solo sobre los campos que carga.
+- Las ejecuciones de una operación forman una secuencia válida (trigger diferido, se
+  verifica al final de la transacción): no se da vuelta la posición ni se sigue operando
+  después de volver a cero.
+- `executions.commission_source` (`fill` | `account` | `instrument`) dice de dónde salió
+  la comisión. Si se carga vacía, un trigger la completa con la tarifa vigente.
+
+### Funciones invocables (RPC)
+
+| Función | Qué hace |
+|---|---|
+| `save_trade(p jsonb)` | Crea o edita una operación completa (ejecuciones, review, etiquetas) en una transacción. `security invoker`: rigen las políticas RLS |
+| `reapply_commissions(p_account_id)` | Vuelve a calcular las comisiones automáticas de una cuenta con la tarifa actual |
 
 ### Permisos (RLS)
 
@@ -138,7 +158,7 @@ Reglas de integridad que impone la base (no la app):
 | Instrumentos y sesiones | No | Leer | Leer y escribir |
 | Usuarios e invitaciones | No | No | Sí |
 
-## 4. Reglas de cálculo (se implementan en la Fase 2)
+## 4. Reglas de cálculo (implementadas en `recalculate_trade` y `src/lib/journal/engine.ts`)
 
 - **Operación** = de posición plana a posición plana, en una cuenta y un instrumento.
   Una ejecución no puede dar vuelta la posición (de long a short): en carga manual se
@@ -153,7 +173,8 @@ Reglas de integridad que impone la base (no la app):
 - **P&L neto** = bruto − comisiones − fees.
 - **Slippage**: se registra como dato, pero no se resta: los precios de ejecución ya lo
   incluyen. Restarlo lo contaría dos veces.
-- **Riesgo inicial** = el monto cargado a mano, o |entrada − stop| × multiplicador × contratos.
+- **Riesgo inicial** = el monto cargado a mano, o |entrada promedio − stop| × multiplicador ×
+  posición máxima.
   **R múltiple** = P&L neto ÷ riesgo inicial. Sin stop ni riesgo, R queda vacío (no se inventa).
 - **Resultado**: win si neto > 0, loss si < 0, breakeven si = 0 (umbral configurable más adelante).
 - **Día de trading**: el de CME (cierra 17:00 y reabre 18:00 hora de NY). Una operación
@@ -178,6 +199,13 @@ Reglas de integridad que impone la base (no la app):
 | D11 | Portafolio de acciones y cripto como Fase 5, después del dashboard | Lo eligió el grupo; reutiliza los gráficos de la Fase 4 |
 | D12 | En el portafolio, el grupo ve solo porcentajes | Lo eligió el grupo; los montos y cantidades son solo del dueño |
 | D13 | Modo "solo composición": se carga qué activos y en qué % sin cantidades | Pedido del grupo; la base nunca guarda montos en ese modo |
+| D14 | La comisión de cada fill es una foto de la tarifa al cargarlo; se reaplica a pedido | Cambiar la tarifa no debe reescribir el historial sin querer; el botón "aplicar también a las ya cargadas" lo hace explícito |
+| D15 | Cambiar tick o multiplicador de un instrumento recalcula todas sus operaciones | Son especificaciones del contrato, no tarifas: un valor mal cargado se corrige en todo el historial. La pantalla avisa cuántas operaciones toca |
+| D16 | El riesgo calculado usa la posición máxima | Con entradas escalonadas, el riesgo real es el de la posición más grande |
+| D17 | Se permiten operaciones abiertas | Se puede cargar la entrada y completar la salida después; no tienen resultado ni R hasta cerrar |
+| D18 | Breakeven = neto exactamente 0 (por ahora) | Umbral configurable pendiente con el grupo (sección 6) |
+| D19 | Fills a la misma hora: primero las entradas | Evita falsos "la posición dio vuelta" con fills del mismo segundo |
+| D20 | Estrategias, setups y etiquetas se crean desde el formulario de operación | No obliga a salir del formulario a mitad de una carga |
 
 ## 6. Pendiente de confirmar con el grupo
 
@@ -185,7 +213,7 @@ Reglas de integridad que impone la base (no la app):
    un CSV exportado de cada una para la Fase 3.
 2. **Fórmula de "consistencia"** para el leaderboard (propuesta: % de días positivos y
    desvío del P&L diario, con mínimo de 20 días operados).
-3. **Umbral de breakeven**: ¿exactamente 0, o ± un monto chico (ej. ±US$ 5)?
+3. **Umbral de breakeven**: hoy es exactamente 0 (D18). ¿O ± un monto chico (ej. ±US$ 5)?
 4. **Sesiones**: los horarios sembrados cubren el día completo; ajustarlos si el grupo usa
    kill zones distintas.
 5. **Proveedor de IA** para la Fase 8 (Anthropic u OpenAI): tiene costo por uso.

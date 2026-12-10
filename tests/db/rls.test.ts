@@ -5,18 +5,9 @@
  *   npm run test:db
  */
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
-import EmbeddedPostgres from "embedded-postgres";
-import { Client } from "pg";
-import { mkdtempSync, readdirSync, readFileSync, chmodSync } from "node:fs";
-import { tmpdir } from "node:os";
-import { join } from "node:path";
+import { startDb, type Q, type TestDb } from "./harness";
 
-const ROOT = join(__dirname, "..", "..");
-const MIGRATIONS = join(ROOT, "supabase", "migrations");
-const SHIM = join(ROOT, "supabase", "tests", "supabase-shim.sql");
-
-let pg: EmbeddedPostgres;
-let db: Client;
+let tdb: TestDb;
 
 const ids = {
   owner: "00000000-0000-4000-8000-000000000001",
@@ -25,37 +16,9 @@ const ids = {
   dave: "00000000-0000-4000-8000-000000000004",
 };
 
-type Q = (sql: string, params?: unknown[]) => Promise<{ rows: Record<string, unknown>[]; rowCount: number | null }>;
-
-const q: Q = (sql, params) => db.query(sql, params) as never;
-
-/** Ejecuta fn como un usuario autenticado (o anon) dentro de una transacción. */
-async function as<T>(uid: string | null, fn: (q: Q) => Promise<T>, commit = true): Promise<T> {
-  await q("begin");
-  try {
-    if (uid) {
-      await q("set local role authenticated");
-      await q("select set_config('request.jwt.claims', $1, true)", [
-        JSON.stringify({ sub: uid, role: "authenticated" }),
-      ]);
-    } else {
-      await q("set local role anon");
-    }
-    const result = await fn(q);
-    await q(commit ? "commit" : "rollback");
-    return result;
-  } catch (error) {
-    await q("rollback");
-    throw error;
-  }
-}
-
-async function signUp(id: string, email: string, meta: Record<string, unknown>, confirmed = true) {
-  await q(
-    "insert into auth.users (id, email, raw_user_meta_data, email_confirmed_at) values ($1, $2, $3, $4)",
-    [id, email, JSON.stringify(meta), confirmed ? new Date() : null],
-  );
-}
+const q: Q = (sql, params) => tdb.q(sql, params);
+const as: TestDb["as"] = (uid, fn, commit) => tdb.as(uid, fn, commit);
+const signUp: TestDb["signUp"] = (...args) => tdb.signUp(...args);
 
 async function profile(id: string) {
   const { rows } = await q("select * from public.profiles where id = $1", [id]);
@@ -63,32 +26,11 @@ async function profile(id: string) {
 }
 
 beforeAll(async () => {
-  const dir = mkdtempSync(join(tmpdir(), "tradelab-pg-"));
-  chmodSync(dir, 0o777);
-  const port = 55000 + Math.floor(Math.random() * 5000);
-  pg = new EmbeddedPostgres({
-    databaseDir: join(dir, "data"),
-    user: "postgres",
-    password: "postgres",
-    port,
-    persistent: false,
-    onLog: () => {},
-    onError: () => {},
-  });
-  await pg.initialise();
-  await pg.start();
-  db = pg.getPgClient();
-  await db.connect();
-
-  await q(readFileSync(SHIM, "utf8"));
-  for (const file of readdirSync(MIGRATIONS).filter((f) => f.endsWith(".sql")).sort()) {
-    await q(readFileSync(join(MIGRATIONS, file), "utf8"));
-  }
+  tdb = await startDb();
 }, 120_000);
 
 afterAll(async () => {
-  await db?.end();
-  await pg?.stop();
+  await tdb?.stop();
 });
 
 describe("alta de usuarios y aprobación", () => {

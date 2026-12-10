@@ -26,8 +26,10 @@ npm run build
 ## Estado
 
 - [x] Fase 1: fundación (auth, roles, perfil, cuentas, usuarios, esquema + RLS, navegación)
-- [ ] Fase 2: journal (motor de cálculo en SQL + espejo TS con decimal.js, ejecuciones parciales,
-      tabla, ficha, capturas, edición de instrumentos y comisiones por cuenta)
+- [x] Fase 2: journal (motor de cálculo en SQL + espejo TS con decimal.js, ejecuciones parciales,
+      tabla, ficha, capturas, edición de instrumentos y comisiones por cuenta). En un proyecto
+      que ya tiene la Fase 1, pegar `supabase/setup/fase-2.sql`. Las operaciones se guardan
+      solo con el RPC `save_trade`: los campos derivados no se pueden escribir desde la app.
 - [ ] Fase 3 importaciones · 4 dashboard · 5 portafolio de acciones/cripto (el grupo ve solo %)
       · 6 comunidad · 7 backtesting · 8 analista IA · 9 publicación. Ver docs/ARQUITECTURA.md
 

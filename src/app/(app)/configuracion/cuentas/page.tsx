@@ -8,6 +8,8 @@ import { ActionButton, ConfirmAction } from "@/components/ui/action";
 import { ACCOUNT_TYPE_LABEL, AccountDialog } from "@/components/settings/account-form";
 import { deleteAccount, setAccountActive } from "./actions";
 import { formatDate, formatMoney } from "@/lib/format";
+import Decimal from "decimal.js";
+import { AccountCommissionsDialog } from "@/components/settings/account-commissions";
 
 export const metadata: Metadata = { title: "Cuentas" };
 
@@ -22,14 +24,28 @@ export default function AccountsPage() {
 async function Accounts() {
   const me = await requireMember();
   const supabase = await createClient();
-  const { data: accounts, error } = await supabase
-    .from("trading_accounts")
-    .select("*")
-    .eq("owner_id", me.id)
-    .order("is_active", { ascending: false })
-    .order("created_at");
+  const [{ data: accounts, error }, { data: instruments }, { data: commissions }] = await Promise.all([
+    supabase
+      .from("trading_accounts")
+      .select("*")
+      .eq("owner_id", me.id)
+      .order("is_active", { ascending: false })
+      .order("created_at"),
+    supabase.from("instruments").select("id, symbol, name, default_commission_per_side, is_active").order("symbol"),
+    supabase.from("account_commissions").select("account_id, instrument_id, commission_per_side"),
+  ]);
 
   if (error) return <p className="text-loss">No se pudieron cargar tus cuentas. Recargá la página.</p>;
+
+  const instrumentOptions = (instruments ?? [])
+    .filter((i) => i.is_active)
+    .map((i) => ({ id: i.id, symbol: i.symbol, name: i.name, defaultCommission: new Decimal(i.default_commission_per_side).toString() }));
+  const ratesFor = (accountId: string) =>
+    Object.fromEntries(
+      (commissions ?? [])
+        .filter((c) => c.account_id === accountId)
+        .map((c) => [c.instrument_id, new Decimal(c.commission_per_side).toString()]),
+    );
 
   return (
     <Panel className="overflow-hidden">
@@ -73,6 +89,12 @@ async function Accounts() {
                   </td>
                   <td className="px-2 py-2">
                     <div className="flex justify-end gap-0.5">
+                      <AccountCommissionsDialog
+                        accountId={a.id}
+                        accountName={a.name}
+                        instruments={instrumentOptions}
+                        rates={ratesFor(a.id)}
+                      />
                       <AccountDialog
                         triggerVariant="ghost"
                         triggerLabel={`Editar ${a.name}`}
