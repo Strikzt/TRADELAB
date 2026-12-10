@@ -84,9 +84,11 @@ Tablas creadas en la Fase 1 (`supabase/migrations`):
 | `trade_images` | Capturas (archivo en Storage) |
 | `imports`, `import_rows` | Historial de importaciones CSV y sus filas |
 
-Tablas previstas para fases siguientes: `comments`, `reactions` (F5);
-`backtests`, `backtest_trades`, `backtest_conditions` (F6, separadas de las reales);
-`ai_reports` (F7). `daily_stats` no se crea al principio: ver decisión D6.
+Tablas previstas para fases siguientes: `portfolios`, `portfolio_holdings`,
+`portfolio_lots`, `broker_connections`, `price_quotes` (F5, ver sección 10);
+`comments`, `reactions` (F6); `backtests`, `backtest_trades`, `backtest_conditions`
+(F7, separadas de las reales); `ai_reports` (F8). `daily_stats` no se crea al principio:
+ver decisión D6.
 
 ### Relaciones
 
@@ -173,6 +175,9 @@ Reglas de integridad que impone la base (no la app):
 | D8 | Comisión default 0 en todos los instrumentos | Cada broker cobra distinto; la app avisa hasta que se configure |
 | D9 | Booleanos de psicología admiten "sin responder" | "No respondió" no es lo mismo que "no" en el análisis |
 | D10 | El primer admin se define pre-aprobando su email por SQL | Evita que el primero que se registre en un sitio público quede como admin |
+| D11 | Portafolio de acciones y cripto como Fase 5, después del dashboard | Lo eligió el grupo; reutiliza los gráficos de la Fase 4 |
+| D12 | En el portafolio, el grupo ve solo porcentajes | Lo eligió el grupo; los montos y cantidades son solo del dueño |
+| D13 | Modo "solo composición": se carga qué activos y en qué % sin cantidades | Pedido del grupo; la base nunca guarda montos en ese modo |
 
 ## 6. Pendiente de confirmar con el grupo
 
@@ -183,7 +188,9 @@ Reglas de integridad que impone la base (no la app):
 3. **Umbral de breakeven**: ¿exactamente 0, o ± un monto chico (ej. ±US$ 5)?
 4. **Sesiones**: los horarios sembrados cubren el día completo; ajustarlos si el grupo usa
    kill zones distintas.
-5. **Proveedor de IA** para la Fase 7 (Anthropic u OpenAI): tiene costo por uso.
+5. **Proveedor de IA** para la Fase 8 (Anthropic u OpenAI): tiene costo por uso.
+6. **Portafolio**: conexión vía SnapTrade (una integración para IB, eToro y Binance) o
+   integraciones directas con cada uno (ver sección 10). Y el proveedor de precios.
 
 ## 7. Plan de desarrollo
 
@@ -193,10 +200,11 @@ Reglas de integridad que impone la base (no la app):
 | 2 Journal | Ejecuciones parciales, motor de cálculo, tabla, ficha, capturas, edición de instrumentos y comisiones | Tests de P&L long/short, parciales, comisiones, ticks, R |
 | 3 Importaciones | Adaptadores CSV, mapeo, validación, duplicados, reversión | Archivos reales de cada broker |
 | 4 Dashboard y analytics | Métricas, equity curve, calendario, filtros, comparaciones | Tests de win rate, PF, expectancy, drawdown |
-| 5 Comunidad | Feed, comentarios, reacciones, leaderboard con muestra mínima | |
-| 6 Backtesting | Tablas separadas, condiciones, comparación | |
-| 7 Analista IA | Funciones de consulta seguras, chat, reportes | Respuestas con N, período y limitaciones |
-| 8 Publicación | Revisión de seguridad, pruebas completas | |
+| 5 Portafolio | Acciones y cripto: carga manual o modo composición, precios, rendimiento en %, conexión de solo lectura con IB, eToro y Binance | Tests de rendimiento ponderado y de privacidad (nadie ve montos ajenos) |
+| 6 Comunidad | Feed, comentarios, reacciones, leaderboard con muestra mínima | |
+| 7 Backtesting | Tablas separadas, condiciones, comparación | |
+| 8 Analista IA | Funciones de consulta seguras, chat, reportes | Respuestas con N, período y limitaciones |
+| 9 Publicación | Revisión de seguridad, pruebas completas | |
 
 ## 8. Dependencias
 
@@ -209,7 +217,7 @@ Reglas de integridad que impone la base (no la app):
 | `@fontsource-variable/archivo` | Tipografía (incluida en el sitio, sin Google Fonts) |
 | `lucide-react`, `sonner`, `clsx` | Íconos, avisos, clases |
 | `vitest`, `embedded-postgres`, `pg` | Tests (PostgreSQL 17 real, local) |
-| Fase 2: `decimal.js` · Fase 4: `recharts` · Fase 3: `papaparse` | |
+| Fase 2: `decimal.js` · Fase 3: `papaparse` · Fase 4: `recharts` · Fase 5: SDK de SnapTrade (si se elige) | |
 
 ## 9. Riesgos técnicos
 
@@ -221,3 +229,58 @@ Reglas de integridad que impone la base (no la app):
   horarias, símbolos con vencimiento como `NQH7`). Sin archivos reales no se puede cerrar.
 - **Next.js 16 con Cache Components** es reciente: toda lectura de sesión va dentro de
   `<Suspense>`; si algo falla en Netlify, se puede desactivar `cacheComponents`.
+
+## 10. Portafolio de acciones y cripto (Fase 5)
+
+Módulo aparte del journal de futuros: acá no hay operaciones de entrada y salida, sino
+tenencias que suben o bajan de valor (P&L **no realizado**).
+
+### Tres formas de cargar un portafolio
+
+| Modo | Qué guarda la base | Para quién |
+|---|---|---|
+| **Solo composición** | Activos y su peso en % (ej. 40 % NVDA, 30 % SPY, 30 % BTC). Ningún monto ni cantidad. | Quien no quiere que existan montos en ningún lado |
+| **Manual** | Compras y ventas con cantidad y precio | Cualquier broker, sin conectar nada |
+| **Conectado** | Posiciones sincronizadas del broker o exchange, de solo lectura | IB, eToro, Binance |
+
+En modo composición, el rendimiento se calcula como si se hubieran invertido 100 unidades
+con esos pesos en la fecha de carga (comprar y mantener): los pesos van cambiando solos
+con los precios. Un cambio de composición abre un tramo nuevo.
+
+### Privacidad (decisión D12)
+
+- Lo que ve el grupo: composición en %, rendimiento del día, del mes y desde el inicio en %,
+  y el aporte de cada activo al rendimiento.
+- Lo que ve solo el dueño: cantidades, precios de compra, montos y conexiones.
+- Se implementa separando tablas: las de cantidades y montos tienen RLS solo-dueño
+  (ni los admins las leen); el grupo lee una vista con porcentajes.
+
+### Conexiones (siempre solo lectura)
+
+| Origen | Opción directa | Vía SnapTrade |
+|---|---|---|
+| Interactive Brokers | Flex Web Service: token + reporte configurado en Client Portal. Datos que se actualizan pocas veces por día. | Soportado, solo lectura |
+| eToro | API pública: el usuario genera su clave en Settings → Trading | Soportado, solo lectura |
+| Binance | API key con permiso solo de lectura | Listado como soportado |
+
+- **SnapTrade**: una sola integración para los tres, el usuario autoriza desde su cuenta
+  (OAuth) y no hay que guardar sus claves. Contra: un tercero más, aprobación por broker y
+  costo por usuario conectado según el plan.
+- **Directo**: gratis y sin intermediario, pero son tres integraciones y hay que guardar las
+  claves de cada usuario cifradas (Supabase Vault), solo accesibles desde el servidor.
+
+### Precios
+
+Cotizaciones desde un proveedor de datos con clave en el servidor (Finnhub o Twelve Data,
+plan gratuito), guardadas en `price_quotes` y refrescadas cada pocos minutos en horario de
+mercado: todos los usuarios leen del caché, no del proveedor. Cripto: precios públicos de
+Binance (sin clave).
+
+### Tablas previstas
+
+- `portfolios` (dueño, nombre, modo, fecha de inicio)
+- `portfolio_holdings` (activo, peso % o cantidad, costo) — solo dueño
+- `portfolio_lots` (compras y ventas en modo manual) — solo dueño
+- `broker_connections` (origen, estado, última sincronización; credenciales en Vault) — solo dueño
+- `price_quotes` (símbolo, precio, cierre anterior, fuente, fecha) — lectura del grupo
+- vista `portfolio_performance` con porcentajes — lectura del grupo

@@ -22,10 +22,11 @@ const PHASES = [
   { n: 2, name: "Journal", detail: "Operaciones con ejecuciones parciales, cálculos y capturas" },
   { n: 3, name: "Importaciones", detail: "CSV por broker, duplicados y reversión" },
   { n: 4, name: "Dashboard y analytics", detail: "Equity curve, calendario, métricas y filtros" },
-  { n: 5, name: "Comunidad", detail: "Feed, comentarios, reacciones y rankings" },
-  { n: 6, name: "Backtesting", detail: "Estrategias y operaciones simuladas, separadas de las reales" },
-  { n: 7, name: "Analista IA", detail: "Preguntas sobre los datos reales y reportes" },
-  { n: 8, name: "Publicación", detail: "Revisión de seguridad y pruebas completas" },
+  { n: 5, name: "Portafolio", detail: "Acciones y cripto: composición y rendimiento en %, conexión con IB, eToro y Binance" },
+  { n: 6, name: "Comunidad", detail: "Feed, comentarios, reacciones y rankings" },
+  { n: 7, name: "Backtesting", detail: "Estrategias y operaciones simuladas, separadas de las reales" },
+  { n: 8, name: "Analista IA", detail: "Preguntas sobre los datos reales y reportes" },
+  { n: 9, name: "Publicación", detail: "Revisión de seguridad y pruebas completas" },
 ];
 const CURRENT_PHASE = 1;
 

@@ -6,6 +6,7 @@ import {
   FlaskConical,
   House,
   MessagesSquare,
+  PieChart,
   Settings,
   Users,
   type LucideIcon,
@@ -34,15 +35,16 @@ export const NAV: NavGroup[] = [
     label: "Análisis",
     items: [
       { label: "Analytics", href: "/analytics", icon: ChartNoAxesCombined, phase: 4 },
-      { label: "Backtesting", href: "/backtesting", icon: FlaskConical, phase: 6 },
-      { label: "Analista IA", href: "/analista", icon: Bot, phase: 7 },
+      { label: "Portafolio", href: "/portafolio", icon: PieChart, phase: 5 },
+      { label: "Backtesting", href: "/backtesting", icon: FlaskConical, phase: 7 },
+      { label: "Analista IA", href: "/analista", icon: Bot, phase: 8 },
     ],
   },
   {
     label: "Grupo",
     items: [
       { label: "Miembros", href: "/grupo", icon: Users },
-      { label: "Comunidad", href: "/comunidad", icon: MessagesSquare, phase: 5 },
+      { label: "Comunidad", href: "/comunidad", icon: MessagesSquare, phase: 6 },
     ],
   },
 ];

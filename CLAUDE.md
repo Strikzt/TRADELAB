@@ -27,7 +27,8 @@ npm run build
 - [x] Fase 1: fundación (auth, roles, perfil, cuentas, usuarios, esquema + RLS, navegación)
 - [ ] Fase 2: journal (motor de cálculo en SQL + espejo TS con decimal.js, ejecuciones parciales,
       tabla, ficha, capturas, edición de instrumentos y comisiones por cuenta)
-- [ ] Fases 3–8: ver docs/ARQUITECTURA.md
+- [ ] Fase 3 importaciones · 4 dashboard · 5 portafolio de acciones/cripto (el grupo ve solo %)
+      · 6 comunidad · 7 backtesting · 8 analista IA · 9 publicación. Ver docs/ARQUITECTURA.md
 
 ## Reglas del proyecto
 
