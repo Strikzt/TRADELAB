@@ -1,26 +1,175 @@
 @import "tailwindcss";
 
-:root {
-  --background: #ffffff;
-  --foreground: #171717;
+/*
+ * TRADELAB — sistema visual
+ * Principios:
+ *   1. El color es dato. La interfaz es monocromática (grafito y tiza); el color
+ *      saturado solo aparece cuando significa algo: ganancia, pérdida, estado.
+ *   2. El ancho es jerarquía. Una sola familia (Archivo) y su eje de ancho:
+ *      expandida para identidad y cifras clave, normal para la interfaz,
+ *      condensada para tablas densas.
+ *   3. Estados honestos. Sin cifras inventadas: los vacíos dicen qué hacer.
+ */
+
+@theme {
+  --font-sans: "Archivo Variable", ui-sans-serif, system-ui, sans-serif;
+
+  /* Superficies */
+  --color-canvas: #000000;
+  --color-panel: #0b0e12;
+  --color-raised: #12161b;
+  --color-hover: #181d24;
+  --color-line: #1f252d;
+  --color-line-strong: #2c333d;
+
+  /* Texto */
+  --color-chalk: #e8ebef;
+  --color-muted: #9099a6;
+  --color-faint: #5d6673;
+
+  /* Semántica (solo con significado) */
+  --color-profit: #2fc48d;
+  --color-profit-soft: #0f2b21;
+  --color-loss: #f25c69;
+  --color-loss-soft: #321519;
+  --color-caution: #e9b44c;
+  --color-caution-soft: #2d2412;
+
+  /* Escala tipográfica (base 14 px para interfaz densa) */
+  --text-2xs: 0.6875rem;
+  --text-2xs--line-height: 1rem;
+  --text-xs: 0.75rem;
+  --text-xs--line-height: 1.125rem;
+  --text-sm: 0.8125rem;
+  --text-sm--line-height: 1.25rem;
+  --text-base: 0.875rem;
+  --text-base--line-height: 1.375rem;
+  --text-lg: 1rem;
+  --text-lg--line-height: 1.5rem;
+  --text-xl: 1.25rem;
+  --text-xl--line-height: 1.75rem;
+  --text-2xl: 1.75rem;
+  --text-2xl--line-height: 2.125rem;
+  --text-3xl: 2.5rem;
+  --text-3xl--line-height: 2.75rem;
+
+  --radius-sm: 0.25rem;
+  --radius-md: 0.4375rem;
+  --radius-lg: 0.75rem;
+
+  --animate-rise: rise 240ms cubic-bezier(0.2, 0.7, 0.2, 1) both;
+  --animate-shimmer: shimmer 1.6s ease-in-out infinite;
 }
 
-@theme inline {
-  --color-background: var(--background);
-  --color-foreground: var(--foreground);
-  --font-sans: var(--font-geist-sans);
-  --font-mono: var(--font-geist-mono);
-}
-
-@media (prefers-color-scheme: dark) {
-  :root {
-    --background: #0a0a0a;
-    --foreground: #ededed;
+@keyframes rise {
+  from {
+    opacity: 0;
+    transform: translateY(4px);
+  }
+  to {
+    opacity: 1;
+    transform: none;
   }
 }
 
-body {
-  background: var(--background);
-  color: var(--foreground);
-  font-family: Arial, Helvetica, sans-serif;
+@keyframes shimmer {
+  0%,
+  100% {
+    opacity: 0.45;
+  }
+  50% {
+    opacity: 0.8;
+  }
+}
+
+/* Anchos tipográficos como utilidades */
+@utility wdth-condensed {
+  font-stretch: 82%;
+}
+@utility wdth-normal {
+  font-stretch: 100%;
+}
+@utility wdth-wide {
+  font-stretch: 112%;
+}
+@utility wdth-expanded {
+  font-stretch: 125%;
+}
+@utility num {
+  font-variant-numeric: tabular-nums lining-nums;
+}
+
+@layer base {
+  html {
+    color-scheme: dark;
+    background: var(--color-canvas);
+  }
+
+  body {
+    background: var(--color-canvas);
+    color: var(--color-chalk);
+    font-family: var(--font-sans);
+    font-size: var(--text-base);
+    line-height: var(--text-base--line-height);
+    font-feature-settings: "ss01" 0;
+    -webkit-font-smoothing: antialiased;
+    -moz-osx-font-smoothing: grayscale;
+  }
+
+  ::selection {
+    background: #e8ebef;
+    color: #000;
+  }
+
+  :focus-visible {
+    outline: 2px solid var(--color-chalk);
+    outline-offset: 2px;
+    border-radius: var(--radius-sm);
+  }
+
+  input,
+  select,
+  textarea,
+  button {
+    font: inherit;
+  }
+
+  h1,
+  h2,
+  h3 {
+    text-wrap: balance;
+  }
+
+  @media (prefers-reduced-motion: reduce) {
+    *,
+    *::before,
+    *::after {
+      animation-duration: 0.01ms !important;
+      animation-iteration-count: 1 !important;
+      transition-duration: 0.01ms !important;
+    }
+  }
+}
+
+@utility select-chevron {
+  background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='12' height='12' viewBox='0 0 24 24' fill='none' stroke='%239099a6' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='m6 9 6 6 6-6'/%3E%3C/svg%3E");
+  background-position: right 0.65rem center;
+}
+
+/* Diálogos nativos */
+dialog.tl-dialog {
+  margin: auto;
+  max-width: min(28rem, calc(100vw - 2rem));
+  width: 100%;
+  border: 1px solid var(--color-line-strong);
+  border-radius: var(--radius-lg);
+  background: var(--color-panel);
+  color: var(--color-chalk);
+  padding: 0;
+}
+dialog.tl-dialog[open] {
+  animation: var(--animate-rise);
+}
+dialog.tl-dialog::backdrop {
+  background: rgb(0 0 0 / 0.72);
 }

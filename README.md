@@ -1,36 +1,73 @@
-This is a [Next.js](https://nextjs.org) project bootstrapped with [`create-next-app`](https://nextjs.org/docs/app/api-reference/cli/create-next-app).
+# TRADELAB
 
-## Getting Started
+Journal privado de trading de futuros del grupo. Next.js 16 + Supabase, publicado en Netlify.
 
-First, run the development server:
+- Diseño, esquema y decisiones: [`docs/ARQUITECTURA.md`](docs/ARQUITECTURA.md)
+- Reglas para trabajar en el código (también las lee Claude Code): [`CLAUDE.md`](CLAUDE.md)
+
+## Puesta en marcha (una sola vez)
+
+### 1. Base de datos (Supabase)
+
+1. En el proyecto de Supabase, abrí **SQL Editor → New query**, pegá todo el contenido de
+   [`supabase/setup/fase-1.sql`](supabase/setup/fase-1.sql) y tocá **Run**. Tiene que terminar
+   sin errores.
+2. En otra query, definí quién es el primer administrador (tu email) y ejecutala:
+
+   ```sql
+   insert into public.invitations (email, role) values ('tu-email@ejemplo.com', 'admin');
+   ```
+
+   Si ya te habías registrado antes de este paso, usá esto en su lugar:
+
+   ```sql
+   update public.profiles set role = 'admin', status = 'active' where email = 'tu-email@ejemplo.com';
+   ```
+
+3. **Authentication → URL Configuration**
+   - *Site URL*: la dirección de Netlify (por ejemplo `https://tradelab-grupo.netlify.app`).
+   - *Redirect URLs*: agregá `https://tradelab-grupo.netlify.app/**` y `http://localhost:3000/**`.
+4. **Authentication → Email Templates** (recomendado, para que los enlaces funcionen aunque se
+   abran en otro dispositivo):
+   - *Confirm signup*: cambiá el enlace por
+     `{{ .SiteURL }}/auth/confirm?token_hash={{ .TokenHash }}&type=email&next=/`
+   - *Reset password*: cambiá el enlace por
+     `{{ .SiteURL }}/auth/confirm?token_hash={{ .TokenHash }}&type=recovery`
+5. **Project Settings → API Keys**: vas a necesitar la *Project URL*, la *publishable key* y la
+   *secret key* para el paso siguiente. La secret key no se comparte con nadie.
+
+### 2. Publicación (Netlify)
+
+1. **Add new project → Import an existing project → GitHub** y elegí el repo `tradelab`.
+   La configuración de build sale sola de `netlify.toml`.
+2. En **Site configuration → Environment variables** cargá:
+
+   | Variable | Valor |
+   |---|---|
+   | `NEXT_PUBLIC_SUPABASE_URL` | Project URL de Supabase |
+   | `NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY` | publishable key |
+   | `SUPABASE_SECRET_KEY` | secret key (marcala como secreta) |
+   | `NEXT_PUBLIC_SITE_URL` | la URL de Netlify, sin barra final |
+
+3. Volvé a desplegar (**Deploys → Trigger deploy**) para que tome las variables.
+
+### 3. Primer ingreso y prueba de la Fase 1
+
+1. Entrá a la web, **Crear cuenta** con el email del paso 1.2 y confirmalo desde el email:
+   quedás como admin.
+2. Otra persona del grupo se registra desde su computadora o celular. Le aparece
+   "Falta la aprobación".
+3. Vos la aprobás en **Configuración → Usuarios**. Al volver a entrar, los dos se ven en
+   **Miembros** y ven las cuentas de trading del otro: misma base, distintos dispositivos.
+
+## Desarrollo local
 
 ```bash
-npm run dev
-# or
-yarn dev
-# or
-pnpm dev
-# or
-bun dev
+cp .env.example .env.local   # completar con los datos de Supabase
+npm install
+npm run dev                  # http://localhost:3000
+npm run check                # tipos + lint + tests (incluye PostgreSQL embebido)
 ```
 
-Open [http://localhost:3000](http://localhost:3000) with your browser to see the result.
-
-You can start editing the page by modifying `app/page.tsx`. The page auto-updates as you edit the file.
-
-This project uses [`next/font`](https://nextjs.org/docs/app/building-your-application/optimizing/fonts) to automatically optimize and load [Geist](https://vercel.com/font), a new font family for Vercel.
-
-## Learn More
-
-To learn more about Next.js, take a look at the following resources:
-
-- [Next.js Documentation](https://nextjs.org/docs) - learn about Next.js features and API.
-- [Learn Next.js](https://nextjs.org/learn) - an interactive Next.js tutorial.
-
-You can check out [the Next.js GitHub repository](https://github.com/vercel/next.js) - your feedback and contributions are welcome!
-
-## Deploy on Vercel
-
-The easiest way to deploy your Next.js app is to use the [Vercel Platform](https://vercel.com/new?utm_medium=default-template&filter=next.js&utm_source=create-next-app&utm_campaign=create-next-app-readme) from the creators of Next.js.
-
-Check out our [Next.js deployment documentation](https://nextjs.org/docs/app/building-your-application/deploying) for more details.
+Si cambiás el esquema: nueva migración en `supabase/migrations/`, `npm run test:db`,
+`npm run db:bundle`, y aplicar en Supabase solo la migración nueva.
