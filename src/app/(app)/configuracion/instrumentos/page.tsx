@@ -8,6 +8,10 @@ import { formatTimeIn, todayIn, zonedToUtc } from "@/lib/time";
 import Decimal from "decimal.js";
 import { Pencil } from "lucide-react";
 import { InstrumentDialog } from "@/components/settings/instrument-form";
+import { SessionDialog } from "@/components/settings/session-form";
+import { ConfirmAction } from "@/components/ui/action";
+import { Trash2 } from "lucide-react";
+import { deleteSession } from "./actions";
 
 export const metadata: Metadata = { title: "Instrumentos" };
 
@@ -119,7 +123,8 @@ async function Instruments() {
       <Panel className="overflow-hidden">
         <PanelHeader
           title="Sesiones de trading"
-          description={`Definidas en hora de Nueva York, así el horario de verano de EE.UU. no corre las estadísticas. La última columna muestra hoy en tu zona (${me.timezone.replace(/_/g, " ")}).`}
+          description={`Definidas en hora de Nueva York, así el horario de verano de EE.UU. no corre las estadísticas. La última columna muestra hoy en tu zona (${me.timezone.replace(/_/g, " ")}).${isAdmin ? " Al editarlas, las operaciones con sesión automática se reasignan solas." : ""}`}
+          actions={isAdmin ? <SessionDialog /> : undefined}
         />
         <div className="overflow-x-auto">
           <table className="w-full min-w-[520px] text-left">
@@ -128,6 +133,7 @@ async function Instruments() {
                 <th scope="col" className="px-4 py-2.5 font-normal">Sesión</th>
                 <th scope="col" className="px-4 py-2.5 text-right font-normal">Nueva York</th>
                 <th scope="col" className="px-4 py-2.5 text-right font-normal">Tu hora hoy</th>
+                {isAdmin && <th scope="col" className="px-4 py-2.5"><span className="sr-only">Acciones</span></th>}
               </tr>
             </thead>
             <tbody className="divide-y divide-line">
@@ -136,11 +142,12 @@ async function Instruments() {
                 const start = formatTimeIn(zonedToUtc(day, s.start_time.slice(0, 5), s.timezone), me.timezone);
                 const end = formatTimeIn(zonedToUtc(day, s.end_time.slice(0, 5), s.timezone), me.timezone);
                 return (
-                  <tr key={s.id}>
+                  <tr key={s.id} className={s.is_active ? undefined : "text-muted"}>
                     <td className="px-4 py-2.5">
                       <span className="flex items-center gap-2">
                         <span className="size-2 rounded-full" style={{ background: s.color ?? "#5d6673" }} aria-hidden="true" />
                         {s.name}
+                        {!s.is_active && <Badge>Inactiva</Badge>}
                       </span>
                     </td>
                     <td className="px-4 py-2.5 text-right num">
@@ -149,6 +156,34 @@ async function Instruments() {
                     <td className="px-4 py-2.5 text-right text-muted num">
                       {start}–{end}
                     </td>
+                    {isAdmin && (
+                      <td className="px-2 py-1.5">
+                        <div className="flex justify-end gap-0.5">
+                          <SessionDialog
+                            triggerLabel={`Editar ${s.name}`}
+                            trigger={<Pencil className="size-4" aria-hidden="true" />}
+                            initial={{
+                              id: s.id,
+                              name: s.name,
+                              start_time: s.start_time.slice(0, 5),
+                              end_time: s.end_time.slice(0, 5),
+                              color: s.color ?? "",
+                              sort_order: String(s.sort_order),
+                              is_active: s.is_active,
+                            }}
+                          />
+                          <ConfirmAction
+                            action={deleteSession}
+                            payload={{ id: s.id }}
+                            triggerLabel={`Borrar ${s.name}`}
+                            trigger={<Trash2 className="size-4" aria-hidden="true" />}
+                            title={`¿Borrar la sesión ${s.name}?`}
+                            description="Las operaciones con sesión automática se reasignan. Las que la tenían elegida a mano quedan sin sesión. No se puede deshacer: para dejar de usarla sin perder nada, desactivala."
+                            confirmLabel="Borrar sesión"
+                          />
+                        </div>
+                      </td>
+                    )}
                   </tr>
                 );
               })}

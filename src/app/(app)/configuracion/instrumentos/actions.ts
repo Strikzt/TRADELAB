@@ -54,3 +54,60 @@ export async function saveInstrument(_prev: ActionResult | null, formData: FormD
   revalidatePath("/", "layout");
   return ok(id ? "Instrumento actualizado." : "Instrumento creado.");
 }
+
+const time = z
+  .string({ error: "Ingresá la hora." })
+  .trim()
+  .regex(/^([01]\d|2[0-3]):[0-5]\d$/, { error: "Formato HH:MM, de 00:00 a 23:59." });
+
+const sessionSchema = z
+  .object({
+    id: z.uuid().optional(),
+    name: z.string({ error: "Ingresá el nombre." }).trim().min(1, { error: "Ingresá el nombre." }).max(40),
+    start_time: time,
+    end_time: time,
+    color: z
+      .string()
+      .optional()
+      .transform((s) => (s ? s : null))
+      .refine((s) => s === null || /^#[0-9a-fA-F]{6}$/.test(s), { error: "Color inválido." }),
+    sort_order: z.coerce.number({ error: "Número entero." }).int({ error: "Número entero." }).min(-100).max(100),
+    is_active: z.literal("on").optional(),
+  })
+  .refine((s) => s.start_time !== s.end_time, { error: "El inicio y el fin no pueden ser iguales.", path: ["end_time"] });
+
+/**
+ * Crea o edita una sesión de mercado (solo admin), siempre en hora de Nueva
+ * York. La base reasigna la sesión de las operaciones que no la tienen elegida a mano.
+ */
+export async function saveSession(_prev: ActionResult | null, formData: FormData): Promise<ActionResult> {
+  await requireAdmin();
+  const values = formToObject(formData);
+  const parsed = sessionSchema.safeParse(values);
+  if (!parsed.success) return fromZod(parsed.error, values);
+  const { id, is_active, ...data } = parsed.data;
+  const row = { ...data, timezone: "America/New_York", is_active: Boolean(is_active) };
+
+  const supabase = await createClient();
+  const { error } = id
+    ? await supabase.from("trading_sessions").update(row).eq("id", id)
+    : await supabase.from("trading_sessions").insert(row);
+  if (error) {
+    if (error.code === "23505") return fail("Ya existe una sesión con ese nombre.", { name: ["Nombre repetido."] }, values);
+    return fromDbError(error, "No se pudo guardar la sesión.");
+  }
+  revalidatePath("/", "layout");
+  return ok(id ? "Sesión actualizada. Las operaciones con sesión automática se reasignaron." : "Sesión creada.");
+}
+
+/** Borra una sesión. Las operaciones que la tenían elegida a mano quedan sin sesión. */
+export async function deleteSession(input: { id: string }): Promise<ActionResult> {
+  await requireAdmin();
+  const id = z.uuid().safeParse(input.id);
+  if (!id.success) return fail("Sesión inválida.");
+  const supabase = await createClient();
+  const { error } = await supabase.from("trading_sessions").delete().eq("id", id.data);
+  if (error) return fromDbError(error, "No se pudo borrar la sesión.");
+  revalidatePath("/", "layout");
+  return ok("Sesión borrada.");
+}

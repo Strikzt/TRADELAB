@@ -248,6 +248,56 @@ describe("día de trading y sesión", () => {
     });
     expect((await trade(id)).session_id).toBe(rows[0].id);
   });
+
+  it("al editar las sesiones se reasignan las automáticas, no las manuales", async () => {
+    const { rows: s } = await q("select id, name from public.trading_sessions");
+    const byName = Object.fromEntries(s.map((r) => [r.name, r.id as string]));
+    const auto = await saveTrade(ids.bob, {
+      account_id: bobAccount,
+      instrument_id: instrument.NQ,
+      direction: "long",
+      executions: [
+        { side: "buy", quantity: 1, price: "21000", executed_at: "2026-02-10T14:30:00Z" }, // 09:30 NY
+        { side: "sell", quantity: 1, price: "21010", executed_at: "2026-02-10T14:40:00Z" },
+      ],
+    });
+    const manual = await saveTrade(ids.bob, {
+      account_id: bobAccount,
+      instrument_id: instrument.NQ,
+      direction: "long",
+      session_id: byName["Londres"],
+      session_is_manual: true,
+      executions: [
+        { side: "buy", quantity: 1, price: "21000", executed_at: "2026-02-10T14:31:00Z" },
+        { side: "sell", quantity: 1, price: "21010", executed_at: "2026-02-10T14:41:00Z" },
+      ],
+    });
+    expect((await trade(auto)).session_id).toBe(byName["New York AM"]);
+
+    // Un admin crea una kill zone 09:30–10:00 que va antes en el orden
+    const created = await tdb.as(ids.admin, async (q) => {
+      const { rows } = await q(
+        "insert into public.trading_sessions (name, start_time, end_time, sort_order) values ('NY Open', '09:30', '10:00', -1) returning id",
+      );
+      return rows[0].id as string;
+    }, true);
+    expect((await trade(auto)).session_id).toBe(created);
+    expect((await trade(manual)).session_id).toBe(byName["Londres"]);
+
+    // Desactivarla vuelve a la sesión anterior; borrarla también
+    await tdb.as(ids.admin, (q) => q("update public.trading_sessions set is_active = false where id = $1", [created]), true);
+    expect((await trade(auto)).session_id).toBe(byName["New York AM"]);
+    await tdb.as(ids.admin, (q) => q("update public.trading_sessions set is_active = true where id = $1", [created]), true);
+    await tdb.as(ids.admin, (q) => q("delete from public.trading_sessions where id = $1", [created]), true);
+    expect((await trade(auto)).session_id).toBe(byName["New York AM"]);
+    expect((await trade(auto)).net_pnl).not.toBeNull();
+  });
+
+  it("un miembro no puede editar las sesiones", async () => {
+    await expect(
+      tdb.as(ids.bob, (q) => q("insert into public.trading_sessions (name, start_time, end_time) values ('X', '09:00', '10:00')")),
+    ).rejects.toThrow();
+  });
 });
 
 describe("edición y recálculo", () => {

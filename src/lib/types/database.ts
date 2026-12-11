@@ -271,7 +271,11 @@ export type Database = {
         "symbol" | "name" | "exchange" | "tick_size" | "point_value",
         "asset_class" | "contract_size" | "contract_unit" | "default_commission_per_side" | "is_micro" | "is_active"
       >;
-      trading_sessions: Table<TradingSessionRow, "name" | "start_time" | "end_time">;
+      trading_sessions: Table<
+        TradingSessionRow,
+        "name" | "start_time" | "end_time",
+        "timezone" | "color" | "sort_order" | "is_active"
+      >;
       strategies: Table<StrategyRow, "name", "description" | "color" | "created_by">;
       setups: Table<SetupRow, "name", "strategy_id" | "description" | "created_by">;
       tags: Table<TagRow, "name", "kind" | "color" | "created_by">;

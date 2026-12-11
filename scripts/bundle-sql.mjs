@@ -13,14 +13,18 @@ const outDir = join(import.meta.dirname, "..", "supabase", "setup");
 const PHASES = [
   { file: "fase-1.sql", from: "20261210000100", title: "Instalación de la base de datos", note: "Se ejecuta una sola vez, en un proyecto nuevo." },
   { file: "fase-2.sql", from: "20261211000100", title: "Fase 2: journal (motor de cálculo)", note: "Se ejecuta una sola vez, después de fase-1.sql." },
+  { file: "fase-2b-sesiones.sql", from: "20261211000200", title: "Fase 2b: sesiones editables", note: "Se ejecuta una sola vez, después de fase-2.sql." },
 ];
 
 const files = readdirSync(dir).filter((f) => f.endsWith(".sql")).sort();
 mkdirSync(outDir, { recursive: true });
 
-PHASES.forEach((phase, i) => {
+// instalar.sql: todas las migraciones juntas, para un proyecto de Supabase nuevo
+const ALL = { file: "instalar.sql", title: "Instalación completa (todas las fases)", note: "Solo en un proyecto nuevo y vacío. Si ya aplicaste archivos fase-N, usá los que falten." };
+
+[...PHASES, ALL].forEach((phase, i) => {
   const next = PHASES[i + 1];
-  const own = files.filter((f) => f >= phase.from && (!next || f < next.from));
+  const own = phase === ALL ? files : files.filter((f) => f >= phase.from && (!next || f < next.from));
   if (!own.length) return;
 
   const header = `-- =============================================================================

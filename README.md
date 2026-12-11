@@ -11,8 +11,9 @@ Journal privado de trading de futuros del grupo. Next.js 16 + Supabase, publicad
 ### 1. Base de datos (Supabase)
 
 1. En el proyecto de Supabase, abrí **SQL Editor → New query**, pegá todo el contenido de
-   [`supabase/setup/fase-1.sql`](supabase/setup/fase-1.sql) y tocá **Run**. Tiene que terminar
-   sin errores.
+   [`supabase/setup/instalar.sql`](supabase/setup/instalar.sql) y tocá **Run**. Tiene que terminar
+   sin errores. Si la base ya tiene fases aplicadas, pegá solo los `fase-*.sql` que falten
+   (la lista está en `docs/PROGRESO.md`).
 2. En otra query, definí quién es el primer administrador (tu email) y ejecutala:
 
    ```sql
